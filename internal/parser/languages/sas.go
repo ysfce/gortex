@@ -79,11 +79,13 @@ func (e *SASExtractor) Extract(filePath string, src []byte) (*parser.ExtractionR
 		end := findKeywordBlockEnd(lines, line, "run;", "run ;", "quit;")
 		add(name, graph.KindFunction, line, end)
 	}
+	macros := make(map[string]bool)
 	for _, m := range sasMacroRe.FindAllSubmatchIndex(src, -1) {
 		name := string(src[m[2]:m[3]])
 		line := lineAt(src, m[0])
 		end := findKeywordBlockEnd(lines, line, "%mend")
 		add(name, graph.KindFunction, line, end)
+		macros[filePath+"::"+name] = true
 	}
 
 	for _, m := range sasIncludeRe.FindAllSubmatchIndex(src, -1) {
@@ -103,14 +105,25 @@ func (e *SASExtractor) Extract(filePath string, src []byte) (*parser.ExtractionR
 		})
 	}
 
+	// A PROC step in a macro is a part of its code, and not what calls: a call
+	// in the step belongs to the macro. One outside of macros has the step.
 	funcRanges := buildFuncRanges(result)
+	var macroRanges []funcRange
+	for _, r := range funcRanges {
+		if macros[r.id] {
+			macroRanges = append(macroRanges, r)
+		}
+	}
 	for _, m := range sasCallRe.FindAllSubmatchIndex(code, -1) {
 		name := string(src[m[2]:m[3]])
 		if isSASMacroKeyword(name) {
 			continue
 		}
 		line := lineAt(src, m[0])
-		callerID := findEnclosingFunc(funcRanges, line)
+		callerID := findEnclosingFunc(macroRanges, line)
+		if callerID == "" {
+			callerID = findEnclosingFunc(funcRanges, line)
+		}
 		if callerID == "" || strings.HasSuffix(callerID, "::"+name) {
 			continue
 		}

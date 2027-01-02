@@ -178,6 +178,33 @@ run;
 `))
 }
 
+func TestSASExtractor_CallsInSteps(t *testing.T) {
+	assert.Equal(t, []string{
+		"sql 9-14", "print 17-19", "ds2ddl 6-16",
+		"ds2ddl -> existfileref@7", "ds2ddl -> getconstraints@13", "ds2ddl -> done@15",
+		"print -> title@18",
+	}, sasFacts(t, `/**
+  proc sql;
+  %ds2ddl(work,test)
+  %getconstraints(lib=work)
+**/
+%macro ds2ddl(libref,fref);
+%if %existfileref(&fref)=0 %then %do;
+%end;
+proc sql noprint;
+create table _data_ as
+  select * from dictionary.tables;
+/* %text(1) */
+%getconstraints(lib=%upcase(&libref),outds=_data_)
+quit;
+%done(1)
+%mend ds2ddl;
+proc print data=a;
+  %title(1)
+run;
+`))
+}
+
 func TestSASExtractor_UnfinishedText(t *testing.T) {
 	for _, tail := range []string{"/*", "/* x", "* x", "%* x", "'x", `"`, "/", "%", "*"} {
 		assert.Equal(t, []string{"a 1-2"}, sasFacts(t, "data a;\nrun; "+tail), tail)
