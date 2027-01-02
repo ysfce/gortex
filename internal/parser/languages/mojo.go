@@ -194,7 +194,7 @@ func mojoBlankText(src []byte) (out, code []byte) {
 		blank(i, i+n)
 		for i += n; i < len(src); {
 			switch c := src[i]; {
-			case c == '\\' && !(template && i+1 < len(src) && src[i+1] == '{'):
+			case c == '\\' && (!template || i+1 >= len(src) || src[i+1] != '{'):
 				blank(i, i+2)
 				i += 2
 			case c == '\n' && n == 1:
